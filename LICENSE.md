@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) [2025] [Michael Klissner]
+Copyright (c) 2025-26 KSC | by Michael Klissner
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
