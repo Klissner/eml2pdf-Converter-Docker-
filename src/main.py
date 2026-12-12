@@ -237,7 +237,7 @@ def print_start_banner():
     """Gibt ein hübsches Start-Banner aus"""
     banner = """
     ╔══════════════════════════════════════════════════════════════╗
-    ║                  EML2PDF CONVERTER v2.00                     ║
+    ║                  EML2PDF CONVERTER v2.02                     ║
     ║              Paperless-ngx und DMS kompatibel                ║
     ╚══════════════════════════════════════════════════════════════╝
     """
@@ -270,7 +270,7 @@ def print_start_banner():
     # Schreibe auch ins Logfile (wenn Logging aktiv)
     if max_log_size > 0:
         logger.info("=" * 60)
-        logger.info("EML2PDF CONVERTER v2.01 - Started")
+        logger.info("EML2PDF CONVERTER v2.02 - Started")
         logger.info("=" * 60)
         logger.info(f"Input Directory: {INPUT_DIR}")
         logger.info(f"Archive Directory: {ARCHIV_DIR}")
