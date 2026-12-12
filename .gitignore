@@ -205,3 +205,13 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# eml2pdf: Laufzeit- und Testdaten nie einchecken
+.DS_Store
+*.log
+*.eml
+data/*
+!data/*/
+data/*/*
+!data/*/.gitkeep
+tests/work/

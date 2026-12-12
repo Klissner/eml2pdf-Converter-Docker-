@@ -1,0 +1,9 @@
+# Override: AMD64-Image lokal (emuliert) bauen und testen.
+# Aufruf: docker compose -f docker-compose.yml -f docker-compose.amd64.yml up --build
+services:
+  eml2pdf:
+    image: eml2pdf:dev-x86
+    platform: linux/amd64
+    build:
+      platforms:
+        - linux/amd64

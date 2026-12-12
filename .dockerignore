@@ -1,0 +1,10 @@
+data/
+tests/
+_backup_amd64-original/
+.git
+.github
+*.log
+*.eml
+.DS_Store
+README.md
+docker-compose*.yml

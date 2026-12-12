@@ -1,0 +1,20 @@
+# Entwicklung und Betrieb auf dem Mac (natives ARM64).
+services:
+  eml2pdf:
+    image: eml2pdf:dev-arm
+    build:
+      context: .
+      dockerfile: Dockerfile
+    platform: linux/arm64
+    restart: unless-stopped
+    volumes:
+      - ./data/input:/input
+      - ./data/consume:/consume
+      - ./data/archiv:/app/archiv
+      # E-Rechnung: Original-XML, 8 Jahre Aufbewahrung, vom normalen Aufräumer NICHT erreicht
+      - ./data/archiv-e-rechnung:/app/archiv-e-rechnung
+      - ./data/error:/app/error
+      - ./config.json:/config.json
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - LOGLEVEL=${LOGLEVEL:-INFO}

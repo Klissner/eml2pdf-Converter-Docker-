@@ -1,0 +1,9 @@
+{
+  "separator_text": "Anlage {num}: {name}",
+  "poll_interval_seconds": 300,
+  "separator_page": "on",
+  "attachment_stamp": "on",
+  "archive_retention_days": 730,
+  "max_logfile_size": 1048576,
+  "max_logfile_backups": 3
+}
