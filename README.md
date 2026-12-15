@@ -86,7 +86,7 @@ PDF (unverändert), Bilder, Office, Apple iWork, Präsentationen, HTML, SVG, ICS
 ### Lizenz, Support und Spenden
 
 MIT, siehe [LICENSE.md](LICENSE.md). © 2026 KSC · Michael Klissner.
-Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Kontakt](https://www.klissner.uk/de/kontakt-aufnehmen/)
+Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Kontakt](https://www.klissner.uk/de/kontakt-aufnehmen/) · [Admin Handbuck](https://www.klissner.uk/de/eml2pdf-offizielle-web-seite/)
 Spenden: [PayPal](https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW) · [Bank, Bitcoin, Lightning](https://www.ksc-llp.uk/donateyoutube)
 
 ---
@@ -157,5 +157,5 @@ PDF (unchanged), images, Office, Apple iWork, presentations, HTML, SVG, ICS, CSV
 ### License, support and donations
 
 MIT, see [LICENSE.md](LICENSE.md). © 2026 KSC · Michael Klissner.
-Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Contact](https://www.klissner.uk/en/contact-me/)
+Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Contact](https://www.klissner.uk/en/contact-me/) · [Admin Handbuck](https://www.klissner.uk/en/eml2pdf-official-web-site/)
 Donations: [PayPal](https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW) · [Bank, Bitcoin, Lightning](https://www.ksc-llp.uk/donateyoutube)
