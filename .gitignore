@@ -14,10 +14,11 @@ data/*/*
 *.log
 *.eml
 
-# Tests: Skripte bleiben im Repo, erzeugte und private Testdaten nicht
-tests/work/
-tests/testdata/
-tests/iwork/
+# Entwicklung (nur lokal, nicht veröffentlicht)
+tests/
+build-dev.sh
+docker-compose.yml
+docker-compose.amd64.yml
 
 # Release-Vorlagen und Release-Notes-PDFs (liegen als GitHub-Release, nicht im Code)
 RELEASE_*.md
