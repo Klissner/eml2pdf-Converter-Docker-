@@ -1,4 +1,22 @@
 # -*- coding: utf-8 -*-
+
+# ************************************************************************************
+# (c) 2026 by KSC www.ksc-llp.uk  
+#     Michael Klissner – https://www.klissner.uk
+# eml2pdf Converter – EML to PDF Converter | Paperless-ngx and DMS compatible
+# eml2pdf Converter Version: see VERSION in src/main.py
+#
+# Homepage: www.klissner.uk                              Homepage: www.ksc-llp.uk
+# Contact: https://www.klissner.uk/en/contact-me/        Contact: https://www.klissner.uk/de/kontakt-aufnehmen/
+# 
+# Donations and support:                                 Donations and support: 
+# PayPal: https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW
+#
+# Bank, Bitcoin and Lightning:       # https://www.ksc-llp.uk/donateyoutube                  
+#
+# License: MIT, see LICENSE.md
+# ************************************************************************************
+
 """ICS-Handler: Kalendereinladungen (.ics) als lesbares PDF.
 
 GoBD: Zeitangaben werden so ausgegeben, wie sie in der Datei stehen
@@ -12,18 +30,18 @@ from pathlib import Path
 from weasyprint import HTML
 
 FIELDS = [
-    ("SUMMARY", "Betreff"),
-    ("DTSTART", "Beginn"),
-    ("DTEND", "Ende"),
-    ("DUE", "Fällig"),
-    ("DURATION", "Dauer"),
-    ("RRULE", "Wiederholung"),
-    ("LOCATION", "Ort"),
-    ("ORGANIZER", "Organisator"),
-    ("ATTENDEE", "Teilnehmer"),
+    ("SUMMARY", "Subject"),
+    ("DTSTART", "Start"),
+    ("DTEND", "End"),
+    ("DUE", "Due"),
+    ("DURATION", "Duration"),
+    ("RRULE", "Recurrence"),
+    ("LOCATION", "Location"),
+    ("ORGANIZER", "Organizer"),
+    ("ATTENDEE", "Attendees"),
     ("STATUS", "Status"),
     ("URL", "Link"),
-    ("DESCRIPTION", "Beschreibung"),
+    ("DESCRIPTION", "Description"),
 ]
 
 
@@ -74,7 +92,7 @@ def _fmt_dt(value, params):
                 tz = f" ({params['TZID']})"
             return d.strftime("%d.%m.%Y %H:%M") + tz
         if re.fullmatch(r"\d{8}", v):
-            return datetime.strptime(v, "%Y%m%d").strftime("%d.%m.%Y") + " (ganztägig)"
+            return datetime.strptime(v, "%Y%m%d").strftime("%d.%m.%Y") + " (all day)"
     except Exception:
         pass
     return v
@@ -138,12 +156,12 @@ def convert_ics_to_pdf(ics_path, pdf_path):
             else:
                 cell = escape(_unescape(vals[0][1])).replace("\n", "<br>")
             rows.append(f"<tr><th>{label}</th><td>{cell}</td></tr>")
-        kind = {"VEVENT": "Termin", "VTODO": "Aufgabe", "VJOURNAL": "Notiz"}[c["type"]]
+        kind = {"VEVENT": "Event", "VTODO": "Task", "VJOURNAL": "Note"}[c["type"]]
         blocks.append(f"<h3>📅 {kind}</h3><table>{''.join(rows)}</table>")
 
     if not blocks:
         blocks.append(f"<pre>{escape(text[:10000])}</pre>")
-    meth = f"<p class='small'>Methode: {escape(method)}</p>" if method else ""
+    meth = f"<p class='small'>Method: {escape(method)}</p>" if method else ""
 
     html = f"""<html><head><meta charset="utf-8"><style>
     body {{ font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 10pt; margin: 15px; }}
@@ -154,7 +172,8 @@ def convert_ics_to_pdf(ics_path, pdf_path):
     td {{ padding: 4px 8px; border: 1px solid #ccc; word-break: break-word; }}
     .small {{ color: #666; font-size: 8pt; }} pre {{ font-size: 8pt; white-space: pre-wrap; }}
     </style></head><body>
-    <h4>📎 Kalendereinladung: {escape(ics_path.name)}</h4>{meth}{''.join(blocks)}
+    <h4>📎 Calendar invitation: {escape(ics_path.name)}</h4>{meth}{''.join(blocks)}
     </body></html>"""
-    HTML(string=html).write_pdf(str(pdf_path))
+    from html_render import html_to_pdf
+    html_to_pdf(html, pdf_path)
     return pdf_path

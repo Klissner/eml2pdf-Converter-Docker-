@@ -4,16 +4,18 @@
 # ************************************************************************************
 # (c) 2026 by KSC www.ksc-llp.uk  
 #     Michael Klissner – https://www.klissner.uk
-# eml2pdf Converter – EML to PDF | 100% Paperless-ngx kompatibel
-# eml2pdf Converter Version: 2.02
+# eml2pdf Converter – EML to PDF Converter | Paperless-ngx and DMS compatible
+# eml2pdf Converter Version: see VERSION (single definition, below in CONFIGURATION)
 #
 # Homepage: www.klissner.uk                              Homepage: www.ksc-llp.uk
-# Contact: https://www.klissner.uk/en/contact-me/        Kontakt: https://www.klissner.uk/de/kontakt-aufnehmen/
+# Contact: https://www.klissner.uk/en/contact-me/        Contact: https://www.klissner.uk/de/kontakt-aufnehmen/
 # 
-# Donations and support:                                 Spenden und Unterstützung: 
+# Donations and support:                                 Donations and support: 
 # PayPal: https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW
 #
 # Bank, Bitcoin and Lightning:       # https://www.ksc-llp.uk/donateyoutube                  
+#
+# License: MIT, see LICENSE.md
 # ************************************************************************************
 
 import os
@@ -34,7 +36,10 @@ from html import escape
 import email.utils
 import re
 from pdf_merge import open_pdf_for_merge, merge_pdfs
+from html_render import html_to_pdf
 import e_rechnung
+from report_page import NotIncluded, UNSUPPORTED, check_attachment, build_report, classify_crypto, SIGNATURE, hide_pgp, PGP_NOTICE
+from text_handler import build_html as build_text_html
 
 # HEIC/HEIF (iPhone-Fotos): Pillow-Plugin registrieren, falls installiert
 try:
@@ -75,10 +80,11 @@ except ImportError:
     CSV_MODULE_AVAILABLE = False
 
 # ------------------------------------------------------------------
-# KONFIGURATION
+# CONFIGURATION
 # ------------------------------------------------------------------
 
-eml2pdfversion = "eml2pdf Converter 2.02"
+VERSION = "2.03"   # EINZIGE Stelle für die Versionsnummer; alles andere im Code greift darauf zurück
+eml2pdfversion = f"eml2pdf Converter {VERSION}"
 INPUT_DIR = Path("/input")
 ERROR_DIR = Path("/app/error")
 ARCHIV_DIR = Path("/app/archiv")
@@ -86,7 +92,7 @@ E_RECHNUNG_DIR = e_rechnung.E_RECHNUNG_DIR   # eigener Mount, vom Aufräumer (ar
 CONFIG_FILE = Path("/config.json")
 
 config = {
-    "separator_text": "Anlage {num}: {name}",
+    "separator_text": "Attachment {num}: {name}",
     "poll_interval_seconds": 300,
     "separator_page": "on"
 }
@@ -235,9 +241,10 @@ def ensure_config_keys():
 
 def print_start_banner():
     """Gibt ein hübsches Start-Banner aus"""
-    banner = """
+    titel = f"EML2PDF CONVERTER v{VERSION}".center(62)
+    banner = f"""
     ╔══════════════════════════════════════════════════════════════╗
-    ║                  EML2PDF CONVERTER v2.02                     ║
+    ║{titel}║
     ║              Paperless-ngx und DMS kompatibel                ║
     ╚══════════════════════════════════════════════════════════════╝
     """
@@ -270,7 +277,7 @@ def print_start_banner():
     # Schreibe auch ins Logfile (wenn Logging aktiv)
     if max_log_size > 0:
         logger.info("=" * 60)
-        logger.info("EML2PDF CONVERTER v2.02 - Started")
+        logger.info(f"EML2PDF CONVERTER v{VERSION} - Started")
         logger.info("=" * 60)
         logger.info(f"Input Directory: {INPUT_DIR}")
         logger.info(f"Archive Directory: {ARCHIV_DIR}")
@@ -287,6 +294,22 @@ def print_start_banner():
 # ------------------------------------------------------------------
 # HELPER-FUNKTIONEN
 # ------------------------------------------------------------------
+
+def mail_direction(fragment):
+    """Schreibrichtung, die die Mail selbst im <html>- oder <body>-Tag angibt ('rtl', 'ltr' oder None).
+    Ein fremder <body>-Tag wuerde sonst beim Einsetzen die Richtung der ganzen Seite uebernehmen."""
+    for tag in re.findall(r"<(?:html|body)\b[^>]*>", fragment[:5000], re.I):
+        m = (re.search(r"\bdir\s*=\s*[\"']?\s*(rtl|ltr)", tag, re.I)
+             or re.search(r"direction\s*:\s*(rtl|ltr)", tag, re.I))
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def _dir_attr(fragment):
+    d = mail_direction(fragment)
+    return f' dir="{d}" style="direction:{d}"' if d else ""
+
 
 def extract_body(msg):
     """Extrahiert den E-Mail-Body (HTML bevorzugt, sonst Plaintext)"""
@@ -308,7 +331,7 @@ def extract_body(msg):
         except Exception:
             decoded = payload.decode('utf-8', errors='replace')
 
-        decoded = decoded.strip()
+        decoded = hide_pgp(decoded.strip())
         if not decoded:
             continue
 
@@ -339,7 +362,7 @@ def extract_body(msg):
         body, _ = split_signature(joined)
         return f"<pre>{body}</pre>"
 
-    return "<p>Kein Text gefunden</p>"
+    return "<p>No text found</p>"
 
 def normalize_email_images(html_text):
     """Korrigiert verzerrte Bilder im Mail-HTML (z.B. Logo mit width:100% + fester Höhe).
@@ -387,10 +410,10 @@ def extract_email_headers(msg):
     """Extrahiert alle wichtigen Email-Header für die Trennseite"""
 
     # HTML-escapen: sonst wird '<mail@domain>' als Tag interpretiert und im PDF verschluckt
-    from_email = escape(str(msg.get('from', 'Unbekannt')))
-    to_email = escape(str(msg.get('to', 'Unbekannt')))
-    subject = escape(str(msg.get('subject', 'Ohne Betreff')))
-    date_str = escape(str(msg.get('date', 'Unbekannt')))
+    from_email = escape(str(msg.get('from', 'Unknown')))
+    to_email = escape(str(msg.get('to', 'Unknown')))
+    subject = escape(str(msg.get('subject', 'No subject')))
+    date_str = escape(str(msg.get('date', 'Unknown')))
 
     return {
         'from': from_email,
@@ -438,14 +461,14 @@ def convert_csv_as_text(csv_path, pdf_path):
             </style>
         </head>
         <body>
-            <h3 class='warning'>📊 CSV Datei (Fallback)</h3>
-            <h4>Datei: {escape(csv_path.name)}</h4>
+            <h3 class='warning'>📊 CSV file (fallback)</h3>
+            <h4>File: {escape(csv_path.name)}</h4>
             <pre>{escape(content[:5000])}</pre>
         </body>
         </html>
         """
         
-        HTML(string=html).write_pdf(str(pdf_path))
+        html_to_pdf(html, pdf_path)
         csv_path.unlink()
         logger.debug(f"CSV als Text konvertiert: {csv_path.name}")
         return pdf_path
@@ -469,60 +492,34 @@ def convert_vcf_as_text(vcf_path, pdf_path):
             </style>
         </head>
         <body>
-            <h3 class='warning'>⚠️ VCF-Datei (Fallback)</h3>
-            <h4>vCard Datei: {escape(vcf_path.name)}</h4>
+            <h3 class='warning'>⚠️ VCF file (fallback)</h3>
+            <h4>vCard file: {escape(vcf_path.name)}</h4>
             <pre>{escape(content[:5000])}</pre>
         </body>
         </html>
         """
         
-        HTML(string=html).write_pdf(str(pdf_path))
+        html_to_pdf(html, pdf_path)
         vcf_path.unlink()
         return pdf_path
     except Exception as e:
         logger.error(f"VCF-Fallback fehlgeschlagen: {e}")
         return None
 
-def convert_as_text_fallback(src_path, pdf_path):
-    """Allgemeiner Fallback für unbekannte Dateitypen"""
+def convert_as_text_fallback(src_path, pdf_path, charset=None):
+    """Text-Anlagen (auch unbekannte Endungen); Binaerdateien kommen auf die Report-Seite."""
     try:
-        # Binaerdateien (ZIP-Container, NUL-Bytes, viele Steuerzeichen) NICHT als Text ausgeben
-        raw = src_path.read_bytes()[:8192]
-        ctrl = sum(1 for b in raw if b < 9 or (13 < b < 32))
-        is_binary = (
-            b'\x00' in raw
-            or raw[:2] in (b'PK', b'\x1f\x8b', b'%P')
-            or (raw and ctrl / len(raw) > 0.05)
-        )
-        if is_binary:
-            logger.warning(f"Nicht unterstützter Binär-Dateityp {src_path.suffix}: {src_path.name}")
-            display_content = (
-                "⚠️ Dieser Dateityp wird nicht unterstützt und konnte nicht in PDF "
-                "umgewandelt werden.\nDie Originaldatei ist nicht im PDF enthalten."
-            )
-        else:
-            content = src_path.read_text(encoding='utf-8', errors='ignore')
-            display_content = escape(content[:10000])
-        
-        html = f"""
-        <html>
-        <head>
-            <style>
-                body {{ font-family: Arial; margin: 20px; }}
-                pre {{ background: #f5f5f5; padding: 15px; font-size: 8pt; }}
-                .info {{ color: #666; }}
-            </style>
-        </head>
-        <body>
-            <h4 class='info'>📄 Datei: {escape(src_path.name)}</h4>
-            <pre>{display_content}</pre>
-        </body>
-        </html>
-        """
-        
-        HTML(string=html).write_pdf(str(pdf_path))
+        html, is_text = build_text_html(src_path.name, src_path.read_bytes(), charset)
+        if not is_text:
+            ext = src_path.suffix
+            raise NotIncluded(f"File type {ext} is not supported (not a text file)." if ext else
+                              "Files without an extension are not supported (not a text file).")
+        html_to_pdf(html, pdf_path)
         src_path.unlink()
+        logger.info(f"📝 Text konvertiert: {src_path.name}")
         return pdf_path
+    except NotIncluded:
+        raise
     except Exception as e:
         logger.error(f"Allgemeiner Fallback fehlgeschlagen: {e}")
         return None
@@ -548,12 +545,15 @@ def _local_only_fetcher(url, *args, **kwargs):
         return default_url_fetcher(url, *args, **kwargs)
     raise ValueError(f"Externer Zugriff blockiert: {url[:80]}")
 
-def convert_attachment_to_pdf(src_path, work_dir):
+def convert_attachment_to_pdf(src_path, work_dir, charset=None):
     """
     Konvertiert eine Anlage zu PDF falls nötig.
     WICHTIG: Dateityp-Hierarchie beachten!
     """
     ext = src_path.suffix.lower()
+
+    # Kennwortschutz und gesperrte Dateitypen (wirft NotIncluded)
+    check_attachment(src_path)
 
     # Ziel-PDF festlegen
     dst = work_dir / f"{src_path.stem}.pdf"
@@ -625,7 +625,7 @@ def convert_attachment_to_pdf(src_path, work_dir):
             return pdf_file
         except Exception as e:
             logger.error(f"Bildkonvertierungsfehler {src_path}: {e}")
-            return None
+            raise NotIncluded("The image file is damaged or its format cannot be read.")
     
     # 3b. SVG
     elif ext in SVG_EXTENSIONS:
@@ -652,7 +652,7 @@ def convert_attachment_to_pdf(src_path, work_dir):
             except Exception:
                 enc = 'utf-8'
             html_text = raw.decode(enc, errors='replace')
-            HTML(string=html_text, url_fetcher=_local_only_fetcher).write_pdf(str(dst))
+            html_to_pdf(html_text, dst, url_fetcher=_local_only_fetcher)
             src_path.unlink()
             logger.info(f"🌐 HTML konvertiert: {src_path.name}")
             return dst
@@ -690,15 +690,19 @@ def convert_attachment_to_pdf(src_path, work_dir):
                 return pdf_file
             else:
                 logger.error(f"LibreOffice: PDF wurde nicht erstellt für {src_path}")
-                return None
+                raise NotIncluded("The Office document is damaged or has an unknown format.")
+        except NotIncluded:
+            raise
+        except subprocess.TimeoutExpired:
+            logger.error(f"LibreOffice Zeitüberschreitung {src_path}")
+            raise NotIncluded("Timeout: the conversion took longer than 120 seconds.")
         except Exception as e:
             logger.error(f"LibreOffice Fehler {src_path}: {e}")
-            return None
+            raise NotIncluded("LibreOffice could not convert the document (conversion error).")
     
     # 5. ANDERE DATEITYPEN (Fallback)
     else:
-        logger.debug(f"Ignoriere unbekannten Dateityp {ext}: {src_path.name}")
-        return convert_as_text_fallback(src_path, dst)
+        return convert_as_text_fallback(src_path, dst, charset)
 
 def convert_pdf_to_images(pdf_path, work_dir):
     """Konvertiert PDF-Seiten zu PNG-Bildern für die Einbettung"""
@@ -746,7 +750,7 @@ def process_eml(eml_path: str):
         final_name = eml_path.with_suffix(".pdf").name
 
         logger.debug(f"📧 Verarbeite E-Mail: {eml_path.name}")
-        logger.debug(f"   Betreff: {msg.get('subject', 'Ohne Betreff')}")
+        logger.debug(f"   Betreff: {msg.get('subject', 'No subject')}")
 
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -757,23 +761,67 @@ def process_eml(eml_path: str):
             # Email-Header extrahieren
             headers = extract_email_headers(msg)
 
-            # Anlagen verarbeiten
+            # Anlagen verarbeiten. Jede Anlage bekommt eine Nummer, auch wenn sie nicht uebernommen
+            # werden kann: dann ist pdf = None und problems[num] = (Groesse, NotIncluded)
+            problems = {}
+            signatures = []      # Signaturdateien: nur namentlich auf Seite 1, keine Anlage
+            encrypted = False    # Mailinhalt verschluesselt/verpackt
+
+            def not_included(name, size, problem):
+                attachments.append((len(attachments)+1, None, name))
+                problems[len(attachments)] = (size, problem)
+                logger.warning(f"Anlage {len(attachments)} nicht übernommen: {name} - {problem.reason}")
+
             for part in msg.walk():
                 filename = part.get_filename()
-                if not filename or part.get_content_disposition() not in ['attachment', 'inline']:
+
+                crypto = classify_crypto(part, filename)
+                if crypto is SIGNATURE:
+                    signatures.append(Path(filename or "signature").name)
+                    continue
+                if crypto is not None:
+                    encrypted = True
+                    data = part.get_payload(decode=True) or b""
+                    not_included(Path(filename or "smime.p7m").name, len(data), crypto)
+                    continue
+                if part.get_content_type() == "application/pgp-encrypted":
+                    continue     # Steuerteil von PGP/MIME ("Version: 1")
+
+                is_mail = part.get_content_type() == "message/rfc822"
+                if not filename and is_mail and part is not msg:
+                    filename = "attached_message.eml"
+                if not filename:
+                    continue
+                disposition = part.get_content_disposition()
+                # Textanlagen ohne Content-Disposition (nur Dateiname im Content-Type) nicht verlieren
+                unmarked_text = (disposition is None and part.get_content_maintype() == 'text'
+                                 and part.get_content_subtype() not in ('html', 'calendar'))
+                unmarked_blocked = disposition is None and Path(filename).suffix.lower() in UNSUPPORTED
+                if disposition not in ['attachment', 'inline'] and not (unmarked_text or unmarked_blocked or is_mail):
                     continue
                 
                 filename = Path(filename).name
-                src = work / filename
-                payload = part.get_payload(decode=True)
-                if not payload:
+                payload = None if is_mail else part.get_payload(decode=True)
+                if is_mail or filename.lower().endswith(".eml"):
+                    size = len(payload) if payload else len(part.as_bytes())
+                    not_included(filename, size, NotIncluded(
+                        "Attached e-mails (.eml) are not output as a separate attachment. Their content may be "
+                        "incomplete; attachments inside them are listed individually.",
+                        "Open the attached e-mail from the original."))
                     continue
-                    
+                if not payload:
+                    not_included(filename, 0, NotIncluded("The file is empty (0 bytes).",
+                                                          "Ask the sender to send the file again."))
+                    continue
+
+                # Eigener Unterordner je Anlage: gleiche Namen (notiz.txt / notiz.md) ueberschreiben sich nicht
+                part_dir = Path(tempfile.mkdtemp(prefix="anlage_", dir=work))
+                src = part_dir / filename
                 src.write_bytes(payload)
 
                 # E-Rechnung? Rohdatei wird zuerst bytegleich gesichert (wirft ERechnungArchivFehler,
                 # wenn der Mount fehlt: dann bleibt die Mail im Eingang)
-                er = e_rechnung.pruefe_anlage(filename, payload, work, eml_path.name)
+                er = e_rechnung.pruefe_anlage(filename, payload, part_dir, eml_path.name)
                 if er:
                     e_invoices.append(er)
                     if er["art"] == "XRechnung" and er["view_pdf"]:
@@ -784,15 +832,22 @@ def process_eml(eml_path: str):
                         continue
 
                 # Anlage zu PDF konvertieren
-                pdf_attachment = convert_attachment_to_pdf(src, work)
-                if pdf_attachment and pdf_attachment.exists():
-                    attachments.append((len(attachments)+1, pdf_attachment, filename))
-                    if er:
-                        er_info[len(attachments)] = er
-                    logger.debug(f"   Anlage konvertiert: {filename} → {pdf_attachment.name}")
-                else:
-                    if src.exists() and src.suffix.lower() != '.eml':
-                        logger.debug(f"   Anlage konnte nicht konvertiert werden: {filename}")
+                try:
+                    pdf_attachment = convert_attachment_to_pdf(src, part_dir, part.get_content_charset())
+                    if not (pdf_attachment and pdf_attachment.exists()):
+                        raise NotIncluded("Conversion error: no PDF was produced.")
+                except NotIncluded as problem:
+                    not_included(filename, len(payload), problem)
+                    continue
+                except Exception as e:
+                    logger.error(f"Konvertierungsfehler {filename}: {e}")
+                    not_included(filename, len(payload), NotIncluded(
+                        f"Unexpected conversion error ({type(e).__name__}). See the log for details."))
+                    continue
+                attachments.append((len(attachments)+1, pdf_attachment, filename))
+                if er:
+                    er_info[len(attachments)] = er
+                logger.debug(f"   Anlage konvertiert: {filename} → {pdf_attachment.name}")
 
             # Anlagen: JEDE ANLAGE MIT EIGENER TRENNSEITE (HTML) + Originalseiten als ECHTE PDF-Seiten.
             # Die PDF-Seiten werden NICHT mehr in Bilder gewandelt -> Textebene bleibt durchsuchbar.
@@ -810,10 +865,16 @@ def process_eml(eml_path: str):
                 hint_html = ""
                 if Path(name).suffix.strip().lower() == ".numbers":
                     layout_hint = (
-                        "Hinweis: Layout und Reihenfolge der Inhalte können vom Original abweichen "
-                        "(Apple Numbers). Bitte bei Bedarf die Originaldatei beachten."
+                        "Note: layout and order of the content may differ from the original "
+                        "(Apple Numbers). Check the original file if needed."
                     )
                     hint_html = f'<div style="font-size: 9pt; color: #777; margin-top: 8mm;">{escape(layout_hint)}</div>'
+
+                if num in problems:
+                    size, problem = problems[num]
+                    attachment_parts.append(("html", build_report(headers, title, name, size, problem, eml_path.name),
+                                             f"{title} - not included", None))
+                    continue
 
                 er_i = er_info.get(num)
                 if er_i:
@@ -829,19 +890,19 @@ def process_eml(eml_path: str):
                                 <div style="margin-bottom: 15mm; padding: 3mm; background: #f8f9fa; border-radius: 2mm;">
                                     <table class="hdr-table" style="font-family: Arial; font-size: 9pt; color: #555; width: 100%;">
                                         <tr>
-                                            <td style="width: 15mm; font-weight: bold; vertical-align: top; padding-top: 1mm;">Von:</td>
+                                            <td style="width: 15mm; font-weight: bold; vertical-align: top; padding-top: 1mm;">From:</td>
                                             <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["from"]}</td>
                                         </tr>
                                         <tr>
-                                            <td style="font-weight: bold; vertical-align: top; padding-top: 1mm;">An:</td>
+                                            <td style="font-weight: bold; vertical-align: top; padding-top: 1mm;">To:</td>
                                             <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["to"]}</td>
                                         </tr>
                                         <tr>
-                                            <td style="font-weight: bold; vertical-align: top; padding-top: 1mm;">Betreff:</td>
+                                            <td style="font-weight: bold; vertical-align: top; padding-top: 1mm;">Subject:</td>
                                             <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["subject"]}</td>
                                         </tr>
                                         <tr>
-                                            <td style="font-weight: bold; vertical-align: top; padding-top: 1mm;">Datum:</td>
+                                            <td style="font-weight: bold; vertical-align: top; padding-top: 1mm;">Date:</td>
                                             <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["date"]}</td>
                                         </tr>
                                     </table>
@@ -880,20 +941,39 @@ def process_eml(eml_path: str):
                             </div>
                             '''
                 else:
-                    fallback_html = f'''
-                        <div style="margin: 20mm; text-align: center;">
-                            <p style="color: #666; font-style: italic;">
-                                Anlage "{escape(name)}" konnte nicht als Vorschau angezeigt werden.
-                            </p>
-                        </div>
-                        '''
+                    problem = NotIncluded("The PDF is damaged or cannot be read.")
+                    size = pdf_path.stat().st_size
+                    problems[num] = (size, problem)
+                    logger.warning(f"Anlage {num} nicht übernommen: {name} - {problem.reason}")
+                    if separator_on:        # Report-Seite ersetzt die schon angelegte Trennseite
+                        attachment_parts.pop()
+                    attachment_parts.append(("html", build_report(headers, title, name, size, problem, eml_path.name),
+                                             f"{title} - not included", None))
+                    continue
                 attachment_parts.append(("html", fallback_html, bookmark, stamp))
+
+            # Hinweis auf Seite 1 (erst hier: die Schleife oben kann noch Faelle ergaenzen)
+            missing_note = ""
+            if problems:
+                numbers = ", ".join(str(n) for n in sorted(problems))
+                missing_note = f", {len(problems)} of them not included in this PDF (attachment {numbers})"
+
+            crypto_note = ""
+            if signatures:
+                names = ", ".join(escape(n) for n in signatures)
+                crypto_note += f'<div class="attachment-info">Digitally signed e-mail: {names} (signature not verified)</div>'
+            if encrypted:
+                crypto_note += ('<div class="attachment-info"><strong>Encrypted or wrapped content: '
+                                'it cannot be read and is missing from this PDF.</strong></div>')
 
             # Gesamtes HTML-Dokument
             body = normalize_email_images(extract_body(msg))
+            if PGP_NOTICE in body:
+                crypto_note += ('<div class="attachment-info"><strong>PGP-encrypted text in this e-mail: '
+                                'it cannot be read and is missing from this PDF.</strong></div>')
             
             html_head = f'''
-            <html>
+            <html dir="ltr">
             <head>
                 <meta charset="utf-8">
                 <style>
@@ -1015,37 +1095,38 @@ def process_eml(eml_path: str):
             </head>
             '''
             html = html_head + f'''
-            <body>
+            <body style="direction:ltr">
                 <div class="content-container">
                     <!-- Haupt-Email-Inhalt -->
                     <div class="email-header">
-                        <h1>E-Mail</h1>
+                        <h1>E-mail</h1>
                         <table class="hdr-table">
                             <tr>
-                                <td>Von:</td>
+                                <td>From:</td>
                                 <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["from"]}</td>
                             </tr>
                             <tr>
-                                <td>An:</td>
+                                <td>To:</td>
                                 <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["to"]}</td>
                             </tr>
                             <tr>
-                                <td>Betreff:</td>
+                                <td>Subject:</td>
                                 <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["subject"]}</td>
                             </tr>
                             <tr>
-                                <td>Datum:</td>
+                                <td>Date:</td>
                                 <td style="word-wrap: break-word; overflow-wrap: break-word;">{headers["date"]}</td>
                             </tr>
                         </table>
                     </div>
                     
-                    <div class="email-body">
+                    <div class="email-body"{_dir_attr(body)}>
                         {body}
                     </div>
                     
                     <!-- Hinweis auf Anlagen -->
-                    {f'<div class="attachment-info"><strong>📎 Diese E-Mail enthält {len(attachments)} Anlage(n)</strong></div>' if attachments else ''}
+                    {f'<div class="attachment-info"><strong>📎 This e-mail has {len(attachments)} attachment(s){missing_note}</strong></div>' if attachments else ''}
+                    {crypto_note}
                     
                 </div>
             </body>
@@ -1054,7 +1135,7 @@ def process_eml(eml_path: str):
 
             # PDF erstellen
             font_config = FontConfiguration()
-            css = CSS(string='''
+            mail_css_text = '''
                 @page { 
                     margin: 5mm; 
                 }
@@ -1132,19 +1213,22 @@ def process_eml(eml_path: str):
                     word-wrap: break-word;
                     overflow-wrap: break-word;
                 }
-            ''', font_config=font_config)
+            '''
+            css = CSS(string=mail_css_text, font_config=font_config)
             
             def render_html(fragment, filename):
                 out = work / filename
-                HTML(string=fragment, base_url=str(work)).write_pdf(
-                    str(out), stylesheets=[css], font_config=font_config)
+                # WeasyPrint; bei Thai/Arabisch/... Chromium (korrekte Textebene), Rueckfall WeasyPrint
+                html_to_pdf(fragment, out, base_dir=str(work), css_text=mail_css_text,
+                            stylesheets=[css], font_config=font_config)
                 return out
 
             temp_pdf = work / final_name
             merge_items = [(open_pdf_for_merge(render_html(html, "_part_mail.pdf")), None, False, None)]
             for idx, part in enumerate(attachment_parts):
                 if part[0] == "html":
-                    seg = html_head + '<body><div class="content-container">' + part[1] + '</div></body></html>'
+                    seg = (html_head + '<body style="direction:ltr"><div class="content-container"'
+                           + _dir_attr(part[1]) + '>' + part[1] + '</div></body></html>')
                     merge_items.append((open_pdf_for_merge(render_html(seg, f"_part_{idx}.pdf")), part[2], False, part[3]))
                 else:
                     merge_items.append((part[1], part[2], part[3], part[4]))
@@ -1269,7 +1353,7 @@ if __name__ == "__main__":
             # ARCHIV-BEREINIGUNG basierend auf retention_days
             cleanup_archive()
 
-            # E-Rechnung: abgelaufene Jahrgaenge nur melden (einmal pro Tag), nie loeschen
+            # E-Rechnung: abgelaufene Jahrgaenge nur melden (beim Start und am 1. jedes Monats), nie loeschen
             if e_rechnung.archiv_bereit():
                 e_rechnung.melde_ausgelaufene()
 

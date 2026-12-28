@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Versionstag, z.B. 2.02"
+        description: "Versionstag, z.B. 2.03"
         required: true
       push:
         description: "Images nach ghcr.io veroeffentlichen?"

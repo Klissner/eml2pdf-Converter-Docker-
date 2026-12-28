@@ -33,3 +33,14 @@ cryptography>=42
 
 # E-Rechnung (XRechnung/ZUGFeRD): XML-Erkennung und Ansicht
 lxml>=5.2,<7
+
+# Umschrift (Thai/Arabisch/... -> lateinisch) fuer den Seitenstempel, falls die Originalschrift nicht moeglich ist
+anyascii>=0.3
+
+# Markdown-Anlagen formatiert ausgeben
+markdown-it-py>=3,<5
+
+# Kennwortschutz erkennen (Report-Seite): RAR, 7-Zip, Office
+rarfile>=4.2,<5
+py7zr>=1.0,<2
+msoffcrypto-tool>=5.4,<7

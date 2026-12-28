@@ -1,6 +1,20 @@
 # ************************************************************************************
-# (c) 2026 by Michael Klissner
+# (c) 2026 by KSC www.ksc-llp.uk  
+#     Michael Klissner – https://www.klissner.uk
+# eml2pdf Converter – EML to PDF Converter | Paperless-ngx and DMS compatible
+# eml2pdf Converter Version: see VERSION in src/main.py
+#
+# Homepage: www.klissner.uk                              Homepage: www.ksc-llp.uk
+# Contact: https://www.klissner.uk/en/contact-me/        Contact: https://www.klissner.uk/de/kontakt-aufnehmen/
+# 
+# Donations and support:                                 Donations and support: 
+# PayPal: https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW
+#
+# Bank, Bitcoin and Lightning:       # https://www.ksc-llp.uk/donateyoutube                  
+#
+# License: MIT, see LICENSE.md
 # ************************************************************************************
+
 """E-Rechnung (XRechnung / ZUGFeRD) fuer eml2pdf.
 
 Grundsaetze (Beschluesse vom 2026-12-12):
@@ -135,10 +149,10 @@ def _t(el, path):
 
 
 TYPECODES = {
-    "380": "Rechnung", "381": "Gutschrift", "383": "Belastungsanzeige", "384": "Korrekturrechnung",
-    "389": "Selbst ausgestellte Rechnung (Gutschriftsverfahren)", "326": "Teilrechnung",
-    "751": "Rechnungsinformation (Buchhaltung)", "875": "Teilrechnung (Bau)",
-    "876": "Teilschlussrechnung (Bau)", "877": "Schlussrechnung (Bau)",
+    "380": "Invoice", "381": "Credit note", "383": "Debit note", "384": "Corrected invoice",
+    "389": "Self-billed invoice", "326": "Partial invoice",
+    "751": "Invoice information (accounting)", "875": "Partial invoice (construction)",
+    "876": "Partial final invoice (construction)", "877": "Final invoice (construction)",
 }
 
 
@@ -168,7 +182,7 @@ def parse_view(data, fmt):
     v = {"format": fmt, "positionen": [], "anhaenge": []}
     if fmt.startswith("UBL"):
         v["art"] = _art(_t(root, "cbc:InvoiceTypeCode|cbc:CreditNoteTypeCode"),
-                        "Gutschrift" if fmt.endswith("CreditNote") else "Rechnung")
+                        "Credit note" if fmt.endswith("CreditNote") else "Invoice")
         v["nummer"] = _t(root, "cbc:ID")
         v["datum"] = fmt_datum(_t(root, "cbc:IssueDate"))
         v["faellig"] = fmt_datum(_t(root, "cbc:DueDate"))
@@ -190,13 +204,13 @@ def parse_view(data, fmt):
                 "summe": _t(ln, "cbc:LineExtensionAmount")})
         for a in root.xpath("cac:AdditionalDocumentReference/cac:Attachment/cbc:EmbeddedDocumentBinaryObject",
                             namespaces=NS):
-            v["anhaenge"].append(a.get("filename") or "ohne Namen")
+            v["anhaenge"].append(a.get("filename") or "unnamed")
     else:
         tr = "rsm:SupplyChainTradeTransaction/"
         ha = tr + "ram:ApplicableHeaderTradeAgreement/"
         hs = tr + "ram:ApplicableHeaderTradeSettlement/"
         ms = hs + "ram:SpecifiedTradeSettlementHeaderMonetarySummation/"
-        v["art"] = _art(_t(root, "rsm:ExchangedDocument/ram:TypeCode"), "Rechnung")
+        v["art"] = _art(_t(root, "rsm:ExchangedDocument/ram:TypeCode"), "Invoice")
         v["nummer"] = _t(root, "rsm:ExchangedDocument/ram:ID")
         v["datum"] = fmt_datum(_t(root, "rsm:ExchangedDocument/ram:IssueDateTime/udt:DateTimeString"))
         v["faellig"] = fmt_datum(_t(root, hs + "ram:SpecifiedTradePaymentTerms/ram:DueDateDateTime/udt:DateTimeString"))
@@ -216,7 +230,7 @@ def parse_view(data, fmt):
                 "preis": _t(ln, "ram:SpecifiedLineTradeAgreement/ram:NetPriceProductTradePrice/ram:ChargeAmount"),
                 "summe": _t(ln, "ram:SpecifiedLineTradeSettlement/ram:SpecifiedTradeSettlementLineMonetarySummation/ram:LineTotalAmount")})
         for a in root.xpath(ha + "ram:AdditionalReferencedDocument/ram:AttachmentBinaryObject", namespaces=NS):
-            v["anhaenge"].append(a.get("filename") or "ohne Namen")
+            v["anhaenge"].append(a.get("filename") or "unnamed")
     return v
 
 
@@ -241,14 +255,14 @@ def _fonts():
 
 
 def hinweis_text(art, ablage, sha, doppelt=False):
-    ersatz = "Dieses PDF ist nur eine Ansicht."
+    ersatz = "This PDF is only a view."
     if art == "ZUGFeRD":
-        kern = "E-Rechnung (ZUGFeRD), maßgeblich ist die eingebettete XML"
+        kern = "E-invoice (ZUGFeRD); the embedded XML is authoritative"
     else:
-        kern = "E-Rechnung (XRechnung), maßgeblich ist die XML"
-    s = f"{kern}. Original unverändert archiviert unter {ablage}, SHA-256 {sha}. {ersatz}"
+        kern = "E-invoice (XRechnung); the XML is authoritative"
+    s = f"{kern}. Original archived unchanged at {ablage}, SHA-256 {sha}. {ersatz}"
     if doppelt:
-        s += " (Dublette: Original war bereits archiviert.)"
+        s += " (Duplicate: the original was already archived.)"
     return s
 
 
@@ -272,16 +286,16 @@ def render_view_pdf(v, hinweis):
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm,
-                            title="E-Rechnung %s - Ansicht" % v.get("nummer", ""), author="eml2pdf")
-    el = [p("E-Rechnung %s – Ansicht (Konvertierung)" % v.get("nummer", ""), sh), p(hinweis, sn), Spacer(1, 8)]
-    kopf = [("Art", v.get("art")), ("Format", v.get("format")), ("Nummer", v.get("nummer")),
-            ("Datum", v.get("datum")), ("Fällig", v.get("faellig")), ("Währung", v.get("waehrung")),
-            ("Verkäufer", v.get("verkaeufer")), ("Käufer", v.get("kaeufer"))]
+                            title="E-invoice %s - view" % v.get("nummer", ""), author="eml2pdf")
+    el = [p("E-invoice %s – view (conversion)" % v.get("nummer", ""), sh), p(hinweis, sn), Spacer(1, 8)]
+    kopf = [("Type", v.get("art")), ("Format", v.get("format")), ("Number", v.get("nummer")),
+            ("Date", v.get("datum")), ("Due", v.get("faellig")), ("Currency", v.get("waehrung")),
+            ("Seller", v.get("verkaeufer")), ("Buyer", v.get("kaeufer"))]
     t = Table([[p(k, sb), p(w or "")] for k, w in kopf], colWidths=[30 * mm, 150 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
                            ("TOPPADDING", (0, 0), (-1, -1), 2)]))
-    el += [t, Spacer(1, 10), p("Positionen", sb)]
-    rows = [[p(h, sb) for h in ("Pos", "Bezeichnung", "Menge", "Preis", "Summe")]]
+    el += [t, Spacer(1, 10), p("Line items", sb)]
+    rows = [[p(h, sb) for h in ("Pos", "Description", "Qty", "Price", "Total")]]
     for x in v["positionen"]:
         rows.append([p(x["pos"]), p(x["name"]), p(x["menge"]), p(x["preis"]), p(x["summe"])])
     pt = Table(rows, colWidths=[12 * mm, 100 * mm, 20 * mm, 24 * mm, 24 * mm], repeatRows=1)
@@ -289,14 +303,14 @@ def render_view_pdf(v, hinweis):
                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f0f0f0")),
                             ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     el += [pt, Spacer(1, 10)]
-    summen = [("Netto", v.get("netto")), ("Steuer", v.get("steuer")), ("Zahlbetrag", v.get("brutto")),
-              ("IBAN", v.get("iban")), ("Zahlungsreferenz", v.get("zahlungsreferenz"))]
+    summen = [("Net", v.get("netto")), ("Tax", v.get("steuer")), ("Amount due", v.get("brutto")),
+              ("IBAN", v.get("iban")), ("Payment reference", v.get("zahlungsreferenz"))]
     t2 = Table([[p(k, sb), p(w or "")] for k, w in summen], colWidths=[40 * mm, 140 * mm])
     t2.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
                             ("TOPPADDING", (0, 0), (-1, -1), 2)]))
     el.append(t2)
     if v["anhaenge"]:
-        el += [Spacer(1, 8), p("In der XML eingebettete Anhänge (nicht dargestellt, nur in der Original-XML): "
+        el += [Spacer(1, 8), p("Attachments embedded in the XML (not shown, only in the original XML): "
                                + ", ".join(v["anhaenge"]))]
     doc.build(el)
     return buf.getvalue()
@@ -307,7 +321,7 @@ def make_wrapper_pdf(view_pdf, xml_bytes, attach_name, titel=""):
     w = PdfWriter()
     w.append(PdfReader(io.BytesIO(view_pdf)))
     w.add_attachment(attach_name, xml_bytes)
-    w.add_metadata({"/Title": titel or "E-Rechnung Ansicht", "/Subject": "eml2pdf E-Rechnung Ansicht (Wrapper)"})
+    w.add_metadata({"/Title": titel or "E-invoice view", "/Subject": "eml2pdf e-invoice view (wrapper)"})
     b = io.BytesIO()
     w.write(b)
     return b.getvalue()
@@ -500,7 +514,7 @@ def pruefe_anlage(filename, payload, work_dir, mail_name, now=None, base=None):
             info["view_pdf"] = vp
             info["wrapper_name"] = WRAPPER_PREFIX + safe_name(fn)
             info["wrapper_bytes"] = make_wrapper_pdf(view, xml, info["wrapper_name"],
-                                                     "E-Rechnung %s - Ansicht" % info["nummer"])
+                                                     "E-invoice %s - view" % info["nummer"])
     except Exception as e:
         info["fehler"] = f"Darstellung fehlgeschlagen: {e}"
         info["validierung"] = "nicht validiert; Darstellung fehlgeschlagen"

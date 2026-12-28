@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-extra \
     fonts-noto-cjk \
     fonts-noto-color-emoji \
+    chromium \
     fontconfig \
     && rm -rf /var/lib/apt/lists/*
 

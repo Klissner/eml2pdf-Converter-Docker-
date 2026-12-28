@@ -1,35 +1,28 @@
-# eml2pdf Converter 2.02
-
-**[Deutsch](#deutsch) · [English](#english)**
+# eml2pdf Converter 2.03
 
 Paperless-ngx · Docker · `linux/amd64` + `linux/arm64` · MIT
 
 ---
 
-## Deutsch
+Fully automatic e-mail-to-PDF converter for Docker, optimized for Paperless-ngx. Every `.eml` file becomes a searchable PDF including all attachments. Processing runs entirely offline.
 
-Vollautomatischer E-Mail-zu-PDF-Konverter für Docker, optimiert für Paperless-ngx. Jede `.eml`-Datei wird zu einem durchsuchbaren PDF mit allen Anhängen. Die Verarbeitung läuft komplett offline.
+### New in 2.03
 
-### Neu in 2.02
-
-- **E-Rechnung:** XRechnung (UBL, CII) und ZUGFeRD werden erkannt. Die Original-XML wird bytegleich archiviert (SHA-256, schreibgeschützt, 8 Jahre). Details unter [E-Rechnung und GoBD](#e-rechnung-und-gobd).
-- **Textebene bleibt erhalten:** PDF-Anhänge werden als echte Seiten übernommen, mit Lesezeichen und Seitenstempel „Anlage n: Dateiname - Seite i/n“.
-- **14 neue Formate:** `.tif` `.heic` `.heif` `.svg` `.rtf` `.odp` `.pps` `.ppsx` `.pages` `.numbers` `.key` `.html` `.htm` `.ics`
-- **Schriften und OCR:** erweiterte Schriften für Chinesisch, Japanisch, Koreanisch und Thai, dazu Calibri- und Cambria-kompatible Ersatzschriften.
-- **E-Mail-Kopf:** Von und An erscheinen vollständig als „Name &lt;Adresse&gt;“, Betreff und Datum bleiben unverfälscht.
-- **Layout:** Newsletter, Quittungen und mehrspaltige Mails (MJML) werden sauber und mit weniger Seiten dargestellt.
-- **Fehlerbehebungen:** Pages-Dateien, Umlaute im Anlagenstempel, doppelte Logzeilen, Binärdateien.
+- **Text attachments:** plain-text files are detected by content and printed in full, see [Supported attachments](#supported-attachments).
+- **Report page:** attachments that are not included are listed in the PDF with the reason, see [Unsupported files](#unsupported-files-and-report-page).
+- **All scripts:** Thai, Arabic, Hebrew, Hindi and other scripts are rendered with Chromium and keep a searchable text layer. Limits are listed under [Supported scripts and languages](#supported-scripts-and-languages).
+- **Bug fixes:** attachments with the same name no longer overwrite each other, text attachments without an attachment marker are no longer lost, short CSV files keep all rows, the mail header is no longer mirrored for right-to-left mails.
 
 ### Images
 
 Registry: `ghcr.io/klissner/eml2pdf`
 
-| Plattform | Tag fest | Tag rolling | Einsatz |
+| Platform | Fixed tag | Rolling tag | Use case |
 |---|---|---|---|
-| x86_64 / AMD64 | `2.02-x86` | `latest-x86` | NAS, Server, PC |
-| ARM64 | `2.02-arm` | `latest-arm` | Raspberry Pi, Apple Silicon |
+| x86_64 / AMD64 | `2.03-x86` | `latest-x86` | NAS, server, PC |
+| ARM64 | `2.03-arm` | `latest-arm` | Raspberry Pi, Apple Silicon |
 
-### Schnellstart
+### Quick start
 
 ```yaml
 services:
@@ -44,79 +37,8 @@ services:
       - ./data/error:/app/error
       - ./config.json:/config.json
     environment:
-      - TZ=Europe/Berlin
+      - TZ=Europe/Berlin   # set your own time zone
 ```
-
-| Ordner | Zweck |
-|---|---|
-| `/input` | Eingang der `.eml`-Dateien |
-| `/consume` | fertige PDFs für Paperless-ngx |
-| `/app/archiv` | Archiv der Original-Mails |
-| `/app/archiv-e-rechnung` | E-Rechnungs-Originale, SHA-256, Audit-Log |
-| `/app/error` | Fehlerfälle und Log |
-
-### Unterstützte Anhänge
-
-PDF (unverändert), Bilder, Office, Apple iWork, Präsentationen, HTML, SVG, ICS, CSV und VCF. Office und iWork laufen über LibreOffice. Nicht umwandelbare Dateien erscheinen als Hinweisseite, `.eml`-Anhänge werden ignoriert.
-
-### Konfiguration (`config.json`, optional)
-
-| Schlüssel | Bedeutung |
-|---|---|
-| `attachment_stamp` | `"on"` / `"off"`: Seitenstempel an Anlagenseiten (Standard `on`) |
-| `separator_page` / `separator_text` | Trennseite vor jeder Anlage und ihr Text |
-| `poll_interval_seconds` | Abfrageintervall (Standard 300) |
-| `archive_retention_days` | Aufbewahrung des normalen Archivs |
-| `max_logfile_size` / `max_logfile_backups` | Log-Rotation |
-
-### E-Rechnung und GoBD
-
-- **Maßgebliches Original:** die empfangene XML (bei ZUGFeRD zusätzlich das PDF), bytegleich unter `JJJJ/MM/` mit `.sha256`-Datei, Rechte 0444. Gleicher Name mit anderem Inhalt überschreibt nie das Original.
-- **Nur Ansicht:** Mail-PDF und Wrapper-PDF in Paperless. Weicht eine Ansicht ab, gilt die XML.
-- **ZUGFeRD** geht unangetastet nach Paperless, eml2pdf erzeugt kein ZUGFeRD. Bei **XRechnung** entsteht ein Wrapper-PDF mit der unveränderten XML.
-- **Nachweis:** `audit-log.jsonl` mit Zeit, SHA-256, Format, Ablageort und Validierungsstand. Aufbewahrung 8 Jahre, es wird nichts gelöscht.
-- **Grenzen:** keine Validierung („nicht validiert“). Zwei Rechtsfragen (Wrapper-PDF als Konvertierung, GoBD Rz. 135, und Fristbeginn) sind mit dem Steuerberater zu klären. Keine Steuerberatung.
-
-### Wichtig beim Update von früheren Versionen
-
-1. Mount `./data/archiv-e-rechnung:/app/archiv-e-rechnung` in der eigenen `docker-compose.yml` ergänzen. Ohne ihn bleiben Mails mit E-Rechnung im Eingang liegen, Mails ohne E-Rechnung laufen normal.
-2. Image neu ziehen oder bauen (neu: `lxml`, `pypdf`, `cryptography`, `pillow-heif`).
-3. Den Ordner `archiv-e-rechnung` ins Backup aufnehmen.
-
-### Lizenz, Support und Spenden
-
-MIT, siehe [LICENSE.md](LICENSE.md). © 2026 KSC · Michael Klissner.
-Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Kontakt](https://www.klissner.uk/de/kontakt-aufnehmen/) · [Admin Handbuck](https://www.klissner.uk/de/eml2pdf-offizielle-web-seite/)
-Spenden: [PayPal](https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW) · [Bank, Bitcoin, Lightning](https://www.ksc-llp.uk/donateyoutube)
-
----
-
-## English
-
-Fully automatic e-mail-to-PDF converter for Docker, optimized for Paperless-ngx. Every `.eml` file becomes a searchable PDF including all attachments. Processing runs entirely offline.
-
-### New in 2.02
-
-- **E-invoicing:** XRechnung (UBL, CII) and ZUGFeRD are detected. The original XML is archived byte-for-byte (SHA-256, read-only, 8 years). See [E-invoicing and GoBD](#e-invoicing-and-gobd).
-- **Text layer preserved:** PDF attachments are kept as real pages, with bookmarks and a page stamp “Attachment n: file name - page i/n”.
-- **14 new formats:** `.tif` `.heic` `.heif` `.svg` `.rtf` `.odp` `.pps` `.ppsx` `.pages` `.numbers` `.key` `.html` `.htm` `.ics`
-- **Fonts and OCR:** extended fonts for Chinese, Japanese, Korean and Thai, plus Calibri- and Cambria-compatible substitute fonts.
-- **E-mail header:** From and To now show in full as “Name &lt;address&gt;”; subject and date are no longer altered.
-- **Layout:** newsletters, receipts and multi-column mails (MJML) render cleanly and need fewer pages.
-- **Bug fixes:** Pages files, umlauts in the attachment stamp, duplicated log lines, binary files.
-
-### Images
-
-Registry: `ghcr.io/klissner/eml2pdf`
-
-| Platform | Fixed tag | Rolling tag | Use case |
-|---|---|---|---|
-| x86_64 / AMD64 | `2.02-x86` | `latest-x86` | NAS, server, PC |
-| ARM64 | `2.02-arm` | `latest-arm` | Raspberry Pi, Apple Silicon |
-
-### Quick start
-
-Use the compose example from the German section above (ARM: `latest-arm`, set your own `TZ`).
 
 | Folder | Purpose |
 |---|---|
@@ -128,7 +50,73 @@ Use the compose example from the German section above (ARM: `latest-arm`, set yo
 
 ### Supported attachments
 
-PDF (unchanged), images, Office, Apple iWork, presentations, HTML, SVG, ICS, CSV and VCF. Office and iWork are converted with LibreOffice. Files that cannot be converted appear as a notice page; `.eml` attachments are ignored.
+PDF (unchanged), images, Office, Apple iWork, presentations, HTML, SVG, ICS, CSV and VCF. Office and iWork are converted with LibreOffice.
+
+#### New in 2.03: text attachments
+
+| Group | Extensions |
+|---|---|
+| Text, docs | `.txt` `.text` `.md` `.markdown` `.rst` `.adoc` `.tex` `.org` |
+| Logs | `.log` `.out` `.err` |
+| Configuration | `.yaml` `.yml` `.toml` `.ini` `.cfg` `.conf` `.properties` `.env` |
+| Data | `.json` `.jsonl` `.ndjson` `.xml` `.tsv` `.sql` |
+| Scripts | `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` |
+| Source code | `.py` `.js` `.ts` `.jsx` `.tsx` `.java` `.kt` `.c` `.h` `.cpp` `.cs` `.go` `.rs` `.rb` `.php` `.pl` `.swift` `.r` `.lua` |
+| Web, style | `.css` `.scss` `.vue` |
+| Other | `.diff` `.patch` `.srt` `.vtt`, `Dockerfile`, `Makefile`, `.gitignore` |
+
+Detection is based on content, so other plain-text files are processed too. `.md` and `.markdown` are printed formatted (link addresses are shown, embedded HTML stays as text, images are not loaded), all other files as raw text. Files over 500,000 characters are truncated with a notice. Files that cannot be converted and `.eml` attachments appear as a report page.
+
+### Unsupported files and report page
+
+If an attachment cannot be included, the PDF gets a **report page** instead of the separator page, with file name, size, reason and what to do, also with `separator_page: "off"`. Page 1 lists the numbers of the missing attachments. The original is in the archived e-mail; how long it is kept depends on `archive_retention_days`. All text that eml2pdf adds to a PDF is in English.
+
+**Signed and encrypted e-mails.** Signature files (`smime.p7s`, `signature.asc`) are named on page 1, not counted as attachments and not verified. Encrypted or wrapped content (`smime.p7m`, PGP) cannot be read and gets a report page. PGP-encrypted text directly in the message body is replaced by a notice and mentioned on page 1.
+
+Reasons include: unsupported file type, password protection (PDF, Office, OpenDocument, Apple iWork, ZIP, RAR, 7-Zip), damaged or empty file, conversion error, timeout, attached e-mail (`.eml`).
+
+**Unsupported file extensions.** These files are not opened or unpacked:
+
+| Type | Extensions |
+|---|---|
+| ZIP files | `.zip` |
+| RAR files | `.rar` |
+| 7-Zip files | `.7z` |
+| TAR archives | `.tar` `.tgz` `.tbz2` `.txz` |
+| Compressed files | `.gz` `.bz2` `.xz` `.zst` |
+| CAB, ARJ and LZH archives | `.cab` `.arj` `.lzh` |
+| Program files | `.exe` `.dll` `.com` `.scr` `.bin` `.app` `.jar` |
+| Installation packages | `.msi` `.pkg` `.deb` `.rpm` `.apk` `.ipa` |
+| Disk images | `.iso` `.img` `.dmg` |
+| Audio files | `.mp3` `.wav` `.m4a` `.aac` `.ogg` `.flac` `.wma` `.amr` `.opus` |
+| Video files | `.mp4` `.mov` `.avi` `.mkv` `.wmv` `.webm` `.m4v` `.3gp` |
+| Outlook files | `.msg` `.pst` `.ost` |
+| Databases | `.db` `.sqlite` `.mdb` `.accdb` |
+| Office files with macros or in binary format | `.docm` `.xlsm` `.xlsb` `.pptm` |
+| Graphics and CAD project files | `.psd` `.ai` `.indd` `.dwg` |
+
+Also: `winmail.dat` and other binary files not listed above.
+
+### Supported scripts and languages
+
+Mail text, appointments (ICS), contact cards (VCF), CSV and attachment names appear in the original script. The PDF contains a searchable text layer that Paperless takes over. The rendering engine is chosen automatically: Latin, Cyrillic, Greek and the East Asian scripts use WeasyPrint, every other script uses Chromium (included in the image). If Chromium fails, eml2pdf falls back to WeasyPrint and writes a warning to the log. The page stamp of an attachment shows the file name in the original script, otherwise in Latin transliteration (not a translation).
+
+**How good is the text layer?** The PDF looks correct in every script. The table tells how reliably the text inside can be searched and copied, as Paperless reads it.
+
+| Level | Scripts and languages | What to expect |
+|---|---|---|
+| **Very good** | Latin (German, English, French, Polish …), Cyrillic (Russian …), Greek, Armenian, Georgian, Ethiopic, Chinese, Japanese, Korean, emoji | Text complete, correct order, words as in the mail. |
+| **Very good** | Thai, Hindi, Bengali, Telugu, Malayalam, Gujarati, Punjabi, Sinhala, Khmer, Lao, Myanmar, Tibetan | Characters complete and in the correct order. Thai and Hindi were checked with real mails, the others in a preliminary measurement. |
+| **Good** | Tamil, Kannada, Hindi in very large type | Characters complete. A space can appear inside a word (for example `कु मार`). A search for the whole word can then miss. |
+| **Good, right to left** | Arabic, Urdu, Uyghur, Syriac, Yiddish | Words and order are correct. For Arabic and Urdu the text reader swaps the letters of lam-alef (`الاجتماع` becomes `االجتماع`). Single words stay findable, a search for such words can differ. |
+| **Limited, right to left** | Hebrew, Persian, Pashto, Kurdish (Sorani), Sindhi | All words are present and findable one by one. **If a comma, full stop, question or exclamation mark sits in the middle of a sentence, the text reader swaps the parts of the sentence** (`שלום עולם, זוהי` becomes `זוהי ,שלום עולם`). A search for a phrase across the punctuation finds nothing. |
+| **Not usable** | Dhivehi (Thaana), N'Ko | The text reader does not recognize these scripts as right to left. Words and letters come out in reversed order, search practically does not work. The PDF itself looks correct. |
+
+Other scripts not listed here are not tested individually. The same method (Chromium) applies, but a result is not guaranteed. The values for the levels "Limited" and "Not usable" come from `poppler` (`pdftotext -layout`), the text reader that Paperless also uses. The PDF itself is fine: other readers such as PyMuPDF and pypdf read the same file in the correct order. This is a known `poppler` problem with right-to-left scripts.
+
+The mail header (From, To, Subject, Date) always stays left-aligned and correct. On pages that are mostly RTL text, `poppler` moves the closing `>` of the sender line to the front, the address itself stays intact.
+
+**Paperless:** so that Paperless takes over the text layer of the PDF instead of running OCR again, set `PAPERLESS_OCR_MODE=skip` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE=with_text`. For right-to-left scripts check the "Content" tab of the document to see how the text arrives.
 
 ### Configuration (`config.json`, optional)
 
@@ -150,12 +138,13 @@ PDF (unchanged), images, Office, Apple iWork, presentations, HTML, SVG, ICS, CSV
 
 ### Important when updating from earlier versions
 
+0. PDF texts are now in English. If your own `config.json` contains `"separator_text": "Anlage {num}: {name}"`, change it to `"Attachment {num}: {name}"`.
 1. Add the mount `./data/archiv-e-rechnung:/app/archiv-e-rechnung` to your own `docker-compose.yml`. Without it, mails with an e-invoice stay in the input folder; mails without one run normally.
-2. Pull or rebuild the image (new: `lxml`, `pypdf`, `cryptography`, `pillow-heif`).
+2. Pull or rebuild the image (new: `lxml`, `pypdf`, `cryptography`, `pillow-heif`, `rarfile`, `py7zr`, `msoffcrypto-tool`).
 3. Include the folder `archiv-e-rechnung` in your backup.
 
 ### License, support and donations
 
 MIT, see [LICENSE.md](LICENSE.md). © 2026 KSC · Michael Klissner.
-Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Contact](https://www.klissner.uk/en/contact-me/) · [Admin Handbuck](https://www.klissner.uk/en/eml2pdf-official-web-site/)
+Homepage: [www.klissner.uk](https://www.klissner.uk) · [www.ksc-llp.uk](https://www.ksc-llp.uk) · [Contact](https://www.klissner.uk/en/contact-me/) · [Admin Handbook](https://www.klissner.uk/en/eml2pdf-official-web-site/)
 Donations: [PayPal](https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW) · [Bank, Bitcoin, Lightning](https://www.ksc-llp.uk/donateyoutube)

@@ -1,6 +1,20 @@
 # ************************************************************************************
-# (c) 2025 by Michael Klissner
+# (c) 2026 by KSC www.ksc-llp.uk  
+#     Michael Klissner – https://www.klissner.uk
+# eml2pdf Converter – EML to PDF Converter | Paperless-ngx and DMS compatible
+# eml2pdf Converter Version: see VERSION in src/main.py
+#
+# Homepage: www.klissner.uk                              Homepage: www.ksc-llp.uk
+# Contact: https://www.klissner.uk/en/contact-me/        Contact: https://www.klissner.uk/de/kontakt-aufnehmen/
+# 
+# Donations and support:                                 Donations and support: 
+# PayPal: https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW
+#
+# Bank, Bitcoin and Lightning:       # https://www.ksc-llp.uk/donateyoutube                  
+#
+# License: MIT, see LICENSE.md
 # ************************************************************************************
+
 """PDF-Seiten verlustfrei zusammenführen (Textebene der Anlagen bleibt erhalten).
 
 Ersetzt den früheren Umweg PDF -> PNG (pdftoppm) -> <img> -> WeasyPrint, bei dem die
@@ -68,6 +82,27 @@ def fit_page_to_a4(page):
     page.artbox = new_box
 
 
+def _is_cp1252(text):
+    try:
+        text.encode("cp1252")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def _romanize(text):
+    """Nicht darstellbare Zeichen in lateinische Umschrift (international/englisch) umwandeln,
+    zum Beispiel Thai/Arabisch/Kyrillisch. Ohne anyascii wie bisher "?" ."""
+    if _is_cp1252(text):
+        return text
+    try:
+        from anyascii import anyascii
+        text = "".join(c if _is_cp1252(c) else anyascii(c) for c in text)
+    except Exception:
+        pass
+    return text.encode("cp1252", errors="replace").decode("cp1252")
+
+
 def _shorten(label, suffix, max_width):
     """Kürzt label in der Mitte mit "…", bis label+suffix in max_width passt."""
     def width(t):
@@ -95,7 +130,7 @@ def stamp_page(page, label, suffix=""):
     vw, vh = (h, w) if rot in (90, 270) else (w, h)      # sichtbare Breite/Höhe
     # NFC: zerlegte Umlaute (Mac-Dateinamen: o + U+0308) zu einem Zeichen zusammenfuehren, sonst "?"
     label = unicodedata.normalize("NFC", label)
-    clean = label.encode("cp1252", errors="replace").decode("cp1252")   # Standardschrift: kein Thai/CJK
+    clean = _romanize(label)         # Standardschrift Helvetica: nur cp1252, Rest wird umgeschrieben
     text = _shorten(clean, suffix, vh - 2 * MARGIN)
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(x0 + w, y0 + h))
@@ -119,6 +154,49 @@ def stamp_page(page, label, suffix=""):
     page.merge_page(PdfReader(buf).pages[0])
 
 
+def _visible_size(page):
+    box = page.mediabox
+    w, h = float(box.width), float(box.height)
+    rot = int(page.get("/Rotate", 0) or 0) % 360
+    return (h, w) if rot in (90, 270) else (w, h)
+
+
+def stamp_page_native(page, label_page, label_width, baseline):
+    """Wie stamp_page, aber mit einer fertig gerenderten Beschriftung (PDF-Seite, Originalschrift).
+    Gleiche Lage: senkrecht im rechten Rand, von unten nach oben, vertikal mittig."""
+    box = page.mediabox
+    x0, y0 = float(box.left), float(box.bottom)
+    w, h = float(box.width), float(box.height)
+    rot = int(page.get("/Rotate", 0) or 0) % 360
+    vw, vh = (h, w) if rot in (90, 270) else (w, h)
+    t = (Transformation()
+         .translate(-label_width / 2, -baseline)          # Text mittig, Grundlinie auf 0
+         .rotate(90)                                       # von unten nach oben lesbar
+         .translate(vw - STAMP_OFFSET, vh / 2))            # in den rechten Rand
+    if rot == 0:
+        t = t.translate(x0, y0)
+    elif rot == 90:
+        t = t.rotate(90).translate(x0 + w, y0)
+    elif rot == 180:
+        t = t.rotate(180).translate(x0 + w, y0 + h)
+    else:
+        t = t.rotate(-90).translate(x0, y0 + h)
+    page.merge_transformed_page(label_page, t)
+
+
+def _native_labels(stamp, suffixes, pages):
+    """Stempeltexte in Originalschrift rendern (eine Seite je Suffix). None = nicht moeglich."""
+    try:
+        from html_render import render_stamp_labels
+        width = min(_visible_size(p)[1] for p in pages) - 2 * MARGIN
+        reader, _height, baseline = render_stamp_labels(
+            unicodedata.normalize("NFC", stamp), suffixes, round(width, 2), STAMP_FONT_SIZE)
+        return reader, width, baseline
+    except Exception as e:
+        logger.warning(f"Stempel in Originalschrift nicht moeglich ({e}), Umschrift wird verwendet")
+        return None
+
+
 def merge_pdfs(items, out_path):
     """items: Liste von (PdfReader, lesezeichen_oder_None, auf_a4_skalieren, stempeltext_oder_None).
     Mit stempeltext bekommt jede Seite des Teils senkrecht am rechten Rand "<stempeltext> - Seite i/n".
@@ -132,9 +210,17 @@ def merge_pdfs(items, out_path):
                 fit_page_to_a4(page)
         if stamp:
             total = len(writer.pages) - first
-            for i, page in enumerate(writer.pages[first:], 1):
+            part_pages = list(writer.pages[first:])
+            native = None
+            if not _is_cp1252(unicodedata.normalize("NFC", stamp)):
+                suffixes = [f" - page {i}/{total}" for i in range(1, total + 1)]
+                native = _native_labels(stamp, suffixes, part_pages)
+            for i, page in enumerate(part_pages, 1):
                 try:
-                    stamp_page(page, stamp, f" - Seite {i}/{total}")
+                    if native:
+                        stamp_page_native(page, native[0].pages[i - 1], native[1], native[2])
+                    else:
+                        stamp_page(page, stamp, f" - page {i}/{total}")
                 except Exception as e:      # Stempel ist Kür, nie ein Abbruchgrund
                     logger.warning(f"Seitenstempel nicht gesetzt: {e}")
         if bookmark:

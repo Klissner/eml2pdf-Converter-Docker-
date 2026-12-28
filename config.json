@@ -1,5 +1,5 @@
 {
-  "separator_text": "Anlage {num}: {name}",
+  "separator_text": "Attachment {num}: {name}",
   "poll_interval_seconds": 300,
   "separator_page": "on",
   "attachment_stamp": "on",

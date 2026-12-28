@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-"""
 # ************************************************************************************
 # (c) 2026 by KSC www.ksc-llp.uk  
 #     Michael Klissner – https://www.klissner.uk
-# eml2pdf Converter – EML to PDF | 100% Paperless-ngx kompatibel
-# eml2pdf Converter Version: 2.02
+# eml2pdf Converter – EML to PDF Converter | Paperless-ngx and DMS compatible
+# eml2pdf Converter Version: see VERSION in src/main.py
 #
 # Homepage: www.klissner.uk                              Homepage: www.ksc-llp.uk
-# Contact: https://www.klissner.uk/en/contact-me/        Kontakt: https://www.klissner.uk/de/kontakt-aufnehmen/
+# Contact: https://www.klissner.uk/en/contact-me/        Contact: https://www.klissner.uk/de/kontakt-aufnehmen/
 # 
-# Donations and support:                                 Spenden und Unterstützung: 
+# Donations and support:                                 Donations and support: 
 # PayPal: https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW
 #
 # Bank, Bitcoin and Lightning:       # https://www.ksc-llp.uk/donateyoutube                  
+#
+# License: MIT, see LICENSE.md
 # ************************************************************************************
+
+"""
 VCF-Konvertierung für Paperless-ngx
 Spezialbehandlung für Apple/iOS VCF-Dateien mit Fotos
 """
@@ -341,7 +344,7 @@ def create_vcard_html(vcards):
         elif card['full_name']:
             card_html += escape(card['full_name'])
         else:
-            card_html += f"Kontakt {i+1}"
+            card_html += f"Contact {i+1}"
         
         card_html += f'''
                     </h3>
@@ -351,14 +354,14 @@ def create_vcard_html(vcards):
         if card['organization']:
             card_html += f'''
                     <div style="margin-bottom: 8px;">
-                        <strong>🏢 Organisation:</strong> {escape(card['organization'])}
+                        <strong>🏢 Organization:</strong> {escape(card['organization'])}
                     </div>
             '''
         
         if card['title']:
             card_html += f'''
                     <div style="margin-bottom: 8px;">
-                        <strong>💼 Titel:</strong> {escape(card['title'])}
+                        <strong>💼 Title:</strong> {escape(card['title'])}
                     </div>
             '''
         
@@ -366,7 +369,7 @@ def create_vcard_html(vcards):
         if card['emails']:
             card_html += '''
                     <div style="margin-bottom: 8px;">
-                        <strong>📧 E-Mails:</strong><br>
+                        <strong>📧 E-mail:</strong><br>
             '''
             for email_addr in card['emails']:
                 card_html += f'                        {escape(email_addr)}<br>'
@@ -376,7 +379,7 @@ def create_vcard_html(vcards):
         if card['phones']:
             card_html += '''
                     <div style="margin-bottom: 8px;">
-                        <strong>📞 Telefone:</strong><br>
+                        <strong>📞 Phone:</strong><br>
             '''
             for phone in card['phones']:
                 card_html += f'                        {escape(phone)}<br>'
@@ -386,7 +389,7 @@ def create_vcard_html(vcards):
         if card['addresses']:
             card_html += '''
                     <div style="margin-bottom: 8px;">
-                        <strong>🏠 Adressen:</strong><br>
+                        <strong>🏠 Addresses:</strong><br>
             '''
             for addr in card['addresses']:
                 card_html += f'                        {escape(addr)}<br>'
@@ -400,7 +403,7 @@ def create_vcard_html(vcards):
                 notes = notes[:200] + "..."
             card_html += f'''
                     <div style="margin-top: 10px; padding: 8px; background: #fff; border-radius: 4px;">
-                        <strong>📝 Notizen:</strong> {escape(notes)}
+                        <strong>📝 Notes:</strong> {escape(notes)}
                     </div>
             '''
         
@@ -446,7 +449,7 @@ def convert_single_vcf_to_pdf(vcf_path, pdf_path):
             logger.error(f"Keine VCard-Daten gefunden in {vcf_path.name}")
             return create_fallback_pdf(vcf_path, pdf_path)
         
-        logger.info(f"Gefunden: {len(vcards)} Kontakt(e)")
+        logger.info(f"Gefunden: {len(vcards)} contact(s)")
         
         # HTML erstellen
         html_parts = create_vcard_html(vcards)
@@ -457,7 +460,7 @@ def convert_single_vcf_to_pdf(vcf_path, pdf_path):
         <html>
         <head>
             <meta charset="UTF-8">
-            <title>Kontakte - {escape(vcf_path.name)}</title>
+            <title>Contacts - {escape(vcf_path.name)}</title>
             <style>
                 body {{
                     text-align: center;
@@ -503,12 +506,12 @@ def convert_single_vcf_to_pdf(vcf_path, pdf_path):
         </head>
         <body>
             <div class="header">
-                <h1>📇 Kontaktdaten 
-                    <span class="contact-count">{len(vcards)} Kontakt(e)</span>
+                <h1>📇 Contacts 
+                    <span class="contact-count">{len(vcards)} contact(s)</span>
                 </h1>
                 <div class="file-info">
-                    Datei: {escape(vcf_path.name)} | 
-                    Erstellt am: {escape(datetime.fromtimestamp(Path(vcf_path).stat().st_mtime).strftime('%d.%m.%Y %H:%M:%S'))}
+                    File: {escape(vcf_path.name)} | 
+                    Created: {escape(datetime.fromtimestamp(Path(vcf_path).stat().st_mtime).strftime('%d.%m.%Y %H:%M:%S'))}
                 </div>
             </div>
             
@@ -530,7 +533,8 @@ def convert_single_vcf_to_pdf(vcf_path, pdf_path):
         
         # PDF erstellen
         if WEASYPRINT_AVAILABLE:
-            HTML(string=html).write_pdf(str(pdf_path))
+            from html_render import html_to_pdf
+            html_to_pdf(html, pdf_path)
             logger.info(f"PDF erstellt: {pdf_path}")
             return pdf_path
         else:
@@ -575,16 +579,17 @@ def create_fallback_pdf(vcf_path, pdf_path):
         </head>
         <body>
             <div class="warning">
-                ⚠️ VCF-Konvertierung fehlgeschlagen - Rohdaten angezeigt
+                ⚠️ VCF conversion failed - showing raw data
             </div>
-            <h2>vCard Datei: {escape(Path(vcf_path).name)}</h2>
+            <h2>vCard file: {escape(Path(vcf_path).name)}</h2>
             <pre>{escape(content[:10000])}</pre>
         </body>
         </html>
         '''
         
         if WEASYPRINT_AVAILABLE:
-            HTML(string=html).write_pdf(str(pdf_path))
+            from html_render import html_to_pdf
+            html_to_pdf(html, pdf_path)
             return pdf_path
         else:
             # Letzter Fallback: Datei kopieren

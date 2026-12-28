@@ -1,10 +1,14 @@
 data/
 tests/
-_backup_amd64-original/
 .git
 .github
+.gitignore
 *.log
 *.eml
 .DS_Store
+__pycache__/
+*.pyc
 README.md
+RELEASE_*.md
+eml2pdf_Release_Notes_*.pdf
 docker-compose*.yml

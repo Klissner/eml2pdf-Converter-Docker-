@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-"""
 # ************************************************************************************
 # (c) 2026 by KSC www.ksc-llp.uk  
 #     Michael Klissner – https://www.klissner.uk
-# eml2pdf Converter – EML to PDF | 100% Paperless-ngx kompatibel
-# eml2pdf Converter Version: 2.02
+# eml2pdf Converter – EML to PDF Converter | Paperless-ngx and DMS compatible
+# eml2pdf Converter Version: see VERSION in src/main.py
 #
 # Homepage: www.klissner.uk                              Homepage: www.ksc-llp.uk
-# Contact: https://www.klissner.uk/en/contact-me/        Kontakt: https://www.klissner.uk/de/kontakt-aufnehmen/
+# Contact: https://www.klissner.uk/en/contact-me/        Contact: https://www.klissner.uk/de/kontakt-aufnehmen/
 # 
-# Donations and support:                                 Spenden und Unterstützung: 
+# Donations and support:                                 Donations and support: 
 # PayPal: https://www.paypal.com/donate?hosted_button_id=G8CZWPDCM3SNW
 #
 # Bank, Bitcoin and Lightning:       # https://www.ksc-llp.uk/donateyoutube                  
+#
+# License: MIT, see LICENSE.md
 # ************************************************************************************
+
+"""
 CSV-Konvertierung für Paperless-ngx
 Behandelt CSV aus Google, Outlook, Apple, etc. mit korrekter Tabellen-Darstellung
 Unterstützt Multilingual (UTF-8) und Thailändische/Asiatische Schriftzeichen
@@ -148,8 +151,8 @@ def detect_csv_dialect(file_path, encoding='utf-8'):
             
             # Delimiter-Typ bestimmen
             delimiter_map = {
-                ',': "CSV (Komma)",
-                ';': "CSV (Semikolon)",
+                ',': "CSV (comma)",
+                ';': "CSV (semicolon)",
                 '\t': "TSV (Tab)",
                 '|': "PSV (Pipe)"
             }
@@ -169,7 +172,7 @@ def detect_csv_dialect(file_path, encoding='utf-8'):
 def detect_csv_source(rows):
     """Versucht die Quelle der CSV-Datei zu erkennen"""
     if not rows or len(rows) < 2:
-        return "Unbekannt"
+        return "Unknown"
     
     first_row = ' '.join(str(cell).lower() for cell in rows[0])
     
@@ -178,11 +181,11 @@ def detect_csv_source(rows):
     elif 'first name' in first_row and 'last name' in first_row:
         return "Microsoft Outlook"
     elif 'first' in first_row and 'last' in first_row:
-        return "Apple Kontakte"
+        return "Apple Contacts"
     elif 'linkedin' in first_row:
         return "LinkedIn"
     
-    return "Unbekannt"
+    return "Unknown"
 
 # ------------------------------------------------------------------
 # CSV-EINLESEN MIT MULTILINGUAL SUPPORT - KORRIGIERTE VERSION
@@ -418,8 +421,9 @@ def is_single_contact_csv(rows):
     if len(rows) < 2:
         return False
     
-    # Maximal 3 Datenzeilen für Einzelkontakt
-    if len(rows) > 4:  # Header + max 3 Datenzeilen
+    # Visitenkarte nur bei genau EINER Datenzeile (Header + 1 Zeile).
+    # Bei mehr Zeilen wuerde die Karte nur die erste zeigen -> Datenverlust.
+    if len(rows) != 2:
         return False
     
     header_text = ' '.join(str(cell).lower() for cell in rows[0])
@@ -461,7 +465,7 @@ def is_single_contact_csv(rows):
 def create_single_contact_html(header_row, data_row):
     """Erstellt professionelle Visitenkarten-HTML - ZEIGT ALLE FELDER"""
     if not data_row:
-        return "<div style='padding: 20px; text-align: center; color: #666;'>Keine Kontaktdaten gefunden</div>"
+        return "<div style='padding: 20px; text-align: center; color: #666;'>No contact data found</div>"
     
     logger.info(f"=== VISITENKARTE ERSTELLEN ===")
     logger.info(f"Header-Felder ({len(header_row)}): {header_row}")
@@ -472,7 +476,7 @@ def create_single_contact_html(header_row, data_row):
     max_columns = max(len(header_row), len(data_row))
     
     for i in range(max_columns):
-        header = str(header_row[i]).strip() if i < len(header_row) else f"Feld {i+1}"
+        header = str(header_row[i]).strip() if i < len(header_row) else f"Field {i+1}"
         value = str(data_row[i]).strip() if i < len(data_row) else ""
         
         # Nur Felder mit Inhalt anzeigen (oder alle bei Debug)
@@ -502,7 +506,7 @@ def create_single_contact_html(header_row, data_row):
                 break
     
     if not full_name:
-        full_name = "Kontakt"
+        full_name = "Contact"
     
     # Einfaches, WeasyPrint-kompatibles Design
     html = f'''
@@ -533,17 +537,17 @@ def create_single_contact_html(header_row, data_row):
     # Prioritätsreihenfolge für häufige Felder
     priority_fields = [
         # (Icon, Keywords für Header, Display Name)
-        ('📧', ['email', 'e-mail', 'mail'], 'E-Mail'),
-        ('📱', ['phone', 'telefon', 'tel'], 'Telefon'),
-        ('📱', ['mobile', 'handy', 'cell'], 'Mobil'),
-        ('📍', ['address', 'adresse', 'street'], 'Adresse'),
-        ('🏢', ['company', 'firma', 'organization'], 'Firma'),
+        ('📧', ['email', 'e-mail', 'mail'], 'E-mail'),
+        ('📱', ['phone', 'telefon', 'tel'], 'Phone'),
+        ('📱', ['mobile', 'handy', 'cell'], 'Mobile'),
+        ('📍', ['address', 'adresse', 'street'], 'Address'),
+        ('🏢', ['company', 'firma', 'organization'], 'Company'),
         ('💼', ['title', 'position', 'job', 'beruf'], 'Position'),
         ('🌐', ['website', 'web', 'url', 'homepage'], 'Website'),
         ('📠', ['fax', 'telefax'], 'Fax'),
-        ('🏙️', ['city', 'stadt', 'ort'], 'Stadt'),
-        ('📮', ['zip', 'plz', 'postal', 'postcode'], 'PLZ'),
-        ('🌍', ['country', 'land'], 'Land'),
+        ('🏙️', ['city', 'stadt', 'ort'], 'City'),
+        ('📮', ['zip', 'plz', 'postal', 'postcode'], 'Postal code'),
+        ('🌍', ['country', 'land'], 'Country'),
     ]
     
     processed_indices = set()
@@ -590,7 +594,7 @@ def create_single_contact_html(header_row, data_row):
             continue
         
         # Header anzeigen (oder Feld-Nummer)
-        header_display = field['header'] if field['header'].strip() else f"Feld {field['index'] + 1}"
+        header_display = field['header'] if field['header'].strip() else f"Field {field['index'] + 1}"
         
         # Kürze lange Werte
         display_value = escape(field['value'])
@@ -620,17 +624,17 @@ def create_single_contact_html(header_row, data_row):
         html += '''
         <div style="text-align: center; padding: 30px; color: #95a5a6;">
             <div style="font-size: 24pt; margin-bottom: 15px;">📭</div>
-            <div style="font-size: 11pt;">Keine Kontaktdaten verfügbar</div>
+            <div style="font-size: 11pt;">No contact data available</div>
         </div>
         '''
     
     html += f'''
         </div>
         
-        <!-- Footer mit Feldanzahl -->
+        <!-- Footer with field count -->
         <div style="text-align: center; margin-top: 20px; padding-top: 15px;
                     border-top: 1px solid #ddd; font-size: 9pt; color: #7f8c8d;">
-            Visitenkarte • {displayed_count} Felder
+            Contact card • {displayed_count} fields
         </div>
     </div>
     '''
@@ -645,7 +649,7 @@ def create_single_contact_html(header_row, data_row):
 def create_csv_table_html(rows, max_rows=100, max_cell_length=80):
     """Erstellt HTML-Tabelle aus CSV-Daten (WeasyPrint-kompatibel)"""
     if not rows:
-        return "<p style='padding: 20px; text-align: center; color: #666;'>Keine Daten gefunden</p>"
+        return "<p style='padding: 20px; text-align: center; color: #666;'>No data found</p>"
     
     header_row = rows[0]
     data_rows = rows[1:] if len(rows) > 1 else []
@@ -663,7 +667,7 @@ def create_csv_table_html(rows, max_rows=100, max_cell_length=80):
     '''
     
     for header in header_row:
-        header_text = str(header).strip() or "Spalte"
+        header_text = str(header).strip() or "Column"
         if len(header_text) > 20:
             header_text = header_text[:17] + "..."
         
@@ -720,7 +724,7 @@ def create_csv_table_html(rows, max_rows=100, max_cell_length=80):
             <tr>
                 <td colspan="{len(header_row)}" style="padding: 10px; text-align: center; 
                             background-color: #f0f0f0; color: #666; font-style: italic;">
-                    Zeige {displayed_rows} von {len(data_rows)} Zeilen
+                    Showing {displayed_rows} of {len(data_rows)} rows
                 </td>
             </tr>
         </tfoot>
@@ -783,8 +787,8 @@ def convert_csv_to_pdf(csv_path, pdf_path):
         
         # 7. PDF erstellen
         try:
-            from weasyprint import HTML
-            HTML(string=html).write_pdf(str(pdf_path))
+            from html_render import html_to_pdf
+            html_to_pdf(html, pdf_path)
             logger.info(f"✓ PDF erstellt: {pdf_path.name}")
             return pdf_path
             
@@ -810,7 +814,7 @@ def create_complete_html(csv_path, rows, display_html, csv_type, csv_source, del
         mtime = csv_path.stat().st_mtime
         created_date = datetime.fromtimestamp(mtime).strftime('%d.%m.%Y %H:%M')
     except:
-        created_date = "Unbekannt"
+        created_date = "Unknown"
     
     # Einfaches, WeasyPrint-kompatibles CSS
     html = f'''<!DOCTYPE html>
@@ -891,8 +895,8 @@ def create_complete_html(csv_path, rows, display_html, csv_type, csv_source, del
         </h1>
         
         <div class="file-info">
-            <strong>Datei:</strong> {escape(csv_path.name)}<br>
-            <strong>Geändert:</strong> {created_date}
+            <strong>File:</strong> {escape(csv_path.name)}<br>
+            <strong>Modified:</strong> {created_date}
         </div>
     </div>
     
@@ -918,15 +922,15 @@ def create_empty_csv_pdf(csv_path, pdf_path):
     <head><meta charset="UTF-8"><style>body{{font-family:Arial;margin:40px;text-align:center;color:#666;}}</style></head>
     <body>
         <div style="font-size:40pt;margin:30px 0;">📭</div>
-        <h1>Leere CSV-Datei</h1>
+        <h1>Empty CSV file</h1>
         <div>{escape(csv_path.name)}</div>
     </body>
     </html>
     '''
     
     try:
-        from weasyprint import HTML
-        HTML(string=html).write_pdf(str(pdf_path))
+        from html_render import html_to_pdf
+        html_to_pdf(html, pdf_path)
         logger.info("Leere CSV-PDF erstellt")
         return pdf_path
     except Exception as e:
@@ -940,8 +944,8 @@ def create_error_pdf(csv_path, pdf_path, error_message):
     <head><meta charset="UTF-8"><style>body{{font-family:Arial;margin:40px;color:#333;}}</style></head>
     <body>
         <div style="font-size:40pt;margin:30px 0;color:#d9534f;">❌</div>
-        <h1>CSV-Konvertierungsfehler</h1>
-        <div>Datei: {escape(csv_path.name)}</div>
+        <h1>CSV conversion error</h1>
+        <div>File: {escape(csv_path.name)}</div>
         <div style="background:#f2dede;padding:15px;margin:15px 0;border-radius:3px;">
             {escape(str(error_message)[:300])}
         </div>
@@ -950,8 +954,8 @@ def create_error_pdf(csv_path, pdf_path, error_message):
     '''
     
     try:
-        from weasyprint import HTML
-        HTML(string=html).write_pdf(str(pdf_path))
+        from html_render import html_to_pdf
+        html_to_pdf(html, pdf_path)
         logger.info("Fehler-PDF erstellt")
         return pdf_path
     except Exception as e:
